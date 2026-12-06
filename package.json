@@ -1,0 +1,13 @@
+{
+  "name": "recall",
+  "version": "1.0.0",
+  "description": "A zero-dependency MCP server (and CLI) that gives Claude a persistent, human-readable memory — remember, recall (ranked BM25 search), list, update and forget notes stored as plain Markdown files.",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "recall": "bin/recall.js" },
+  "files": ["bin", "lib"],
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=20" },
+  "repository": "github:velutinous/recall",
+  "keywords": ["mcp", "model-context-protocol", "memory", "notes", "claude", "ai-tools", "bm25", "search", "markdown", "zero-dependencies"]
+}

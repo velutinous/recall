@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>recall — a persistent memory for Claude (MCP server)</title>
+<meta name="description" content="A live demo of recall: a zero-dependency MCP server that gives Claude a persistent, human-readable memory. Remember a note and search it back with ranked recall, right in your browser." />
+<meta property="og:title" content="recall — a persistent memory for Claude" />
+<meta property="og:description" content="A zero-dependency MCP server that gives Claude a persistent, human-readable memory: remember, recall (ranked search), list and forget notes stored as plain Markdown." />
+<meta property="og:type" content="website" />
+<meta property="og:image" content="https://velutinous.github.io/recall/demo/social.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<style>
+  :root {
+    --bg: #0B0B14; --panel: #12121c; --panel2: #0e0e16; --line: rgba(255,255,255,.1);
+    --ink: #E9E9F2; --dim: #9A9AB2; --faint: #6c6c86;
+    --purple: #9B7BFF; --green: #2CE59B; --amber: #FFCB6B;
+    --hit: rgba(255,203,107,.22);
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    --sans: -apple-system, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(1200px 600px at 82% -10%, rgba(155,123,255,.15), transparent 60%),
+                 radial-gradient(1000px 600px at -10% 110%, rgba(44,229,155,.10), transparent 60%), var(--bg);
+         color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; line-height: 1.5; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 40px 22px 60px; }
+  header h1 { font-size: 30px; margin: 0 0 6px; letter-spacing: -.5px; }
+  header h1 .dot { color: var(--green); }
+  header p { color: var(--dim); margin: 0; max-width: 76ch; }
+  header code { font-family: var(--mono); font-size: .9em; color: var(--ink); background: rgba(255,255,255,.06); padding: 1px 5px; border-radius: 5px; }
+
+  .grid { display: grid; grid-template-columns: 1fr 320px; gap: 18px; margin-top: 26px; align-items: start; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+
+  .remember { background: linear-gradient(180deg, var(--panel), var(--panel2)); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .remember h3, .side h3 { margin: 0 0 10px; font-size: 11px; letter-spacing: .5px; text-transform: uppercase; color: var(--faint); font-weight: 700; }
+  textarea, .field { width: 100%; background: #0a0a12; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font-family: var(--sans); font-size: 14px; padding: 11px 12px; }
+  textarea { min-height: 64px; resize: vertical; }
+  textarea:focus, .field:focus, .search input:focus { outline: none; border-color: var(--purple); box-shadow: 0 0 0 3px rgba(155,123,255,.18); }
+  .row { display: flex; gap: 10px; margin-top: 10px; align-items: center; }
+  .row .field { flex: 1; font-family: var(--mono); font-size: 13px; }
+  .btn { background: linear-gradient(90deg, var(--purple), var(--green)); color: #06060c; border: none; border-radius: 10px; padding: 11px 18px; font-weight: 700; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .saved { color: var(--green); font-family: var(--mono); font-size: 12.5px; margin-top: 10px; min-height: 16px; }
+
+  .search { position: relative; margin: 20px 0 6px; }
+  .search input { width: 100%; background: #0a0a12; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); font-family: var(--sans); font-size: 15px; padding: 13px 14px 13px 40px; }
+  .search svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 17px; height: 17px; stroke: var(--faint); fill: none; }
+  .hint { color: var(--faint); font-size: 12.5px; margin: 8px 2px 14px; }
+  .chips { display: flex; gap: 7px; flex-wrap: wrap; margin: 0 0 10px; align-items: center; }
+  .chips .lbl { color: var(--faint); font-size: 12.5px; }
+  .chips button { background: var(--panel); border: 1px solid var(--line); color: var(--dim); border-radius: 999px; padding: 5px 11px; font-size: 12.5px; cursor: pointer; font-family: var(--mono); }
+  .chips button.on { color: #06060c; background: linear-gradient(90deg, var(--purple), var(--green)); border-color: transparent; }
+  .chips button:hover { color: var(--ink); }
+  .chips button.on:hover { color: #06060c; }
+
+  .results { display: flex; flex-direction: column; gap: 10px; }
+  .card { background: linear-gradient(180deg, var(--panel), var(--panel2)); border: 1px solid var(--line); border-radius: 14px; padding: 13px 15px; }
+  .card .top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .card .id { font-family: var(--mono); font-size: 12px; color: var(--faint); }
+  .card .tag { font-family: var(--mono); font-size: 11.5px; color: var(--purple); }
+  .card .score { margin-left: auto; font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
+  .card .mem { margin: 8px 0 0; font-size: 14px; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
+  .card .mem mark { background: var(--hit); color: var(--amber); border-radius: 3px; padding: 0 1px; }
+  .empty { padding: 26px; text-align: center; color: var(--faint); border: 1px dashed var(--line); border-radius: 14px; font-size: 14px; }
+
+  .side .box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .call pre { margin: 0; font-family: var(--mono); font-size: 11.5px; color: var(--dim); white-space: pre-wrap; word-break: break-word; background: #0a0a12; border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; line-height: 1.5; }
+  .call pre .k { color: var(--purple); } .call pre .s { color: var(--green); }
+  .file { margin-top: 14px; }
+  .file pre { margin: 0; font-family: var(--mono); font-size: 11.5px; color: var(--dim); white-space: pre-wrap; background: #0a0a12; border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; line-height: 1.5; }
+  .file pre .fm { color: var(--faint); }
+
+  .foot { color: var(--faint); font-size: 13px; margin-top: 34px; text-align: center; line-height: 1.7; }
+  .foot a { color: var(--purple); text-decoration: none; }
+  .foot .note { max-width: 70ch; margin: 0 auto 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>recall<span class="dot">.</span></h1>
+    <p>A zero-dependency <strong>MCP server</strong> that gives Claude a lasting memory: <code>remember</code> a fact, a preference or a decision, and <code>recall</code> it in a later conversation with ranked search. Each memory is a plain Markdown file you can read and edit. This page runs recall's <em>real</em> engine (<code>lib/search.js</code>, <code>lib/note.js</code>, unchanged) over an in-browser store.</p>
+  </header>
+
+  <div class="grid">
+    <div class="main">
+      <div class="remember">
+        <h3>Remember something</h3>
+        <textarea id="text" placeholder="e.g. I'm allergic to penicillin — note it on any medical form."></textarea>
+        <div class="row">
+          <input id="tags" class="field" placeholder="tags, comma-separated (optional)" autocomplete="off" />
+          <button class="btn" id="save">Remember</button>
+        </div>
+        <div class="saved" id="saved"></div>
+      </div>
+
+      <div class="search">
+        <svg viewBox="0 0 24 24" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="q" type="text" placeholder="Recall… try “refund policy” or “how do I like writing”" autocomplete="off" />
+      </div>
+      <div class="hint">Ranked with BM25 over every memory and its tags. Clear the box to browse the newest.</div>
+      <div class="chips" id="chips"><span class="lbl">Tags:</span></div>
+      <div class="results" id="results"></div>
+    </div>
+
+    <div class="side">
+      <div class="box">
+        <h3>What Claude sends</h3>
+        <div class="call"><pre id="call"></pre></div>
+        <div class="file">
+          <h3 style="margin-top:14px">Stored on disk as</h3>
+          <pre id="file"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <p class="note">This demo keeps memories in your browser and runs recall's own ranking engine over them. Run the MCP server and the same memories are plain Markdown files in a folder you choose — readable, editable, and private to your machine.</p>
+    <p>Add to Claude Code: <code style="font-family:var(--mono);color:var(--ink)">claude mcp add recall -- npx -y github:velutinous/recall</code></p>
+    <p><a href="https://github.com/velutinous/recall">Source on GitHub</a></p>
+  </div>
+</div>
+
+<script type="module">
+  import { recall, tagCounts } from "../lib/search.js";
+  import { makeId, cleanTags, formatNote } from "../lib/note.js";
+  import { tokenize } from "../lib/tokenize.js";
+  import { SAMPLE } from "./sample.js";
+
+  let notes = SAMPLE.slice();
+  let activeTag = null;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+  function markText(text, terms) {
+    if (!terms.length) return esc(text);
+    const re = new RegExp("(" + terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+    // Highlight whole words that start with a query term, so "refund" lights up "refunds".
+    return esc(text).replace(/[A-Za-z]+/g, (w) => (terms.some((t) => w.toLowerCase().startsWith(t)) ? `<mark>${w}</mark>` : w));
+  }
+
+  function showCall(query) {
+    const args = query ? `    <span class="k">query</span>: <span class="s">"${esc(query)}"</span>` : "";
+    const tagArg = activeTag ? `${args ? ",\n" : ""}    <span class="k">tags</span>: [<span class="s">"${esc(activeTag)}"</span>]` : "";
+    const name = query || activeTag ? "recall" : "recall";
+    $("call").innerHTML = `tools/call <span class="k">${name}</span>\n{\n${args}${tagArg}${!args && !tagArg ? "" : "\n"}}`;
+  }
+
+  function showFile(note) {
+    const md = formatNote(note);
+    const html = esc(md).replace(/^(---[\s\S]*?---)/, (m) => `<span class="fm">${m}</span>`);
+    $("file").innerHTML = html;
+  }
+
+  function renderChips() {
+    const counts = tagCounts(notes);
+    $("chips").innerHTML = `<span class="lbl">Tags:</span>` + counts.map((c) => `<button data-tag="${esc(c.tag)}" class="${c.tag === activeTag ? "on" : ""}">${esc(c.tag)} ${c.count}</button>`).join("");
+    $("chips").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+      activeTag = activeTag === b.dataset.tag ? null : b.dataset.tag;
+      render();
+    }));
+  }
+
+  function render() {
+    const query = $("q").value.trim();
+    const hits = recall(notes, query, { limit: 20, tags: activeTag ? [activeTag] : [] });
+    const terms = tokenize(query);
+    showCall(query);
+    if (!notes.length) { $("results").innerHTML = `<div class="empty">No memories yet — remember something above.</div>`; return; }
+    if (!hits.length) { $("results").innerHTML = `<div class="empty">Nothing matched. Try different words, or clear the filter.</div>`; return; }
+    $("results").innerHTML = hits.map((n) => `<div class="card">
+      <div class="top"><span class="id">${esc(n.id)}</span>${n.tags.map((t) => `<span class="tag">#${esc(t)}</span>`).join(" ")}${query ? `<span class="score">score ${n.score}</span>` : ""}</div>
+      <p class="mem">${markText(n.text, terms)}</p>
+    </div>`).join("");
+  }
+
+  $("save").addEventListener("click", () => {
+    const text = $("text").value.trim();
+    if (!text) { $("text").focus(); return; }
+    const note = { id: makeId(), created: new Date().toISOString(), tags: cleanTags($("tags").value.split(",")), text };
+    notes.unshift(note);
+    showFile(note);
+    $("saved").textContent = `Saved as ${note.id}${note.tags.length ? " (#" + note.tags.join(" #") + ")" : ""}.`;
+    $("text").value = ""; $("tags").value = "";
+    renderChips(); render();
+    setTimeout(() => { $("saved").textContent = ""; }, 4000);
+  });
+  $("text").addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") $("save").click(); });
+  $("q").addEventListener("input", render);
+
+  showFile(SAMPLE[1]);
+  renderChips();
+  $("q").value = "refund policy";
+  render();
+</script>
+</body>
+</html>
